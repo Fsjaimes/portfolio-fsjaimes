@@ -1,7 +1,8 @@
 // Galería 3D de proyectos: una fila de tarjetas separadas en profundidad que se
 // recorre con el scroll de la página. La tarjeta seleccionada queda de frente; las
 // vecinas se alejan arriba y abajo. Las tarjetas se flexionan con la velocidad del
-// scroll y quedan planas al detenerse.
+// scroll y quedan planas al detenerse. Un clic en la tarjeta de frente abre la demo del
+// proyecto en una pestaña nueva; un clic en una vecina la trae al frente.
 import * as THREE from 'three';
 
 interface Proyecto {
@@ -9,6 +10,9 @@ interface Proyecto {
   resumen: string;
   stack: string[];
   portada?: string;
+  frase?: string;
+  miniatura?: string;
+  url?: string;
 }
 
 const ANCHO = 4.492;
@@ -16,6 +20,8 @@ const ALTO = ANCHO / 1.6;
 const SUAVIZADO = 0.047;
 const ESPERA_AJUSTE = 160;
 const FUENTE = '"Bricolage Grotesque Variable", system-ui, sans-serif';
+/** Movimiento máximo del puntero, en píxeles, para que cuente como clic y no como arrastre. */
+const TOLERANCIA_CLIC = 6;
 
 const TEMAS = [
   { fondo: '#f7fafc', texto: '#102c40', marca: '#dbff00' },
@@ -25,8 +31,59 @@ const TEMAS = [
 
 const suave = THREE.MathUtils.smoothstep;
 
-/** Portada generada con el título del proyecto, para los que aún no tienen imagen. */
-function dibujarPortada(proyecto: Proyecto, indice: number): HTMLCanvasElement {
+/** Achica la fuente hasta que el texto quepa en el ancho dado. */
+function ajustarTexto(
+  ctx: CanvasRenderingContext2D,
+  texto: string,
+  peso: number,
+  cuerpo: number,
+  minimo: number,
+  ancho: number,
+) {
+  do {
+    ctx.font = `${peso} ${cuerpo}px ${FUENTE}`;
+    cuerpo -= 2;
+  } while (ctx.measureText(texto).width > ancho && cuerpo > minimo);
+}
+
+/** Miniatura de referencia en la esquina superior derecha, recortada para llenar su caja. */
+function dibujarMiniatura(ctx: CanvasRenderingContext2D, imagen: HTMLImageElement, borde: string) {
+  const [x, y, ancho, alto] = [1056, 96, 448, 280];
+  const escala = Math.max(ancho / imagen.naturalWidth, alto / imagen.naturalHeight);
+  const recorteAncho = ancho / escala;
+  const recorteAlto = alto / escala;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, ancho, alto, 22);
+  ctx.clip();
+  ctx.drawImage(
+    imagen,
+    (imagen.naturalWidth - recorteAncho) / 2,
+    (imagen.naturalHeight - recorteAlto) / 2,
+    recorteAncho,
+    recorteAlto,
+    x,
+    y,
+    ancho,
+    alto,
+  );
+  ctx.restore();
+  ctx.strokeStyle = borde;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(x, y, ancho, alto, 22);
+  ctx.stroke();
+}
+
+/**
+ * Tarjeta generada: título, frase corta opcional, stack y, si la hay, una miniatura de
+ * referencia en una esquina. Se usa para los proyectos sin `portada`.
+ */
+function dibujarPortada(
+  proyecto: Proyecto,
+  indice: number,
+  miniatura?: HTMLImageElement,
+): HTMLCanvasElement {
   const lienzo = document.createElement('canvas');
   lienzo.width = 1600;
   lienzo.height = 1000;
@@ -48,9 +105,22 @@ function dibujarPortada(proyecto: Proyecto, indice: number): HTMLCanvasElement {
   } while (ctx.measureText(proyecto.titulo).width > 1380 && cuerpo > 80);
   ctx.fillText(proyecto.titulo, 104, 640);
 
+  if (proyecto.frase) {
+    ajustarTexto(ctx, proyecto.frase, 500, 58, 40, 1380);
+    ctx.globalAlpha = 0.78;
+    ctx.fillText(proyecto.frase, 110, 755);
+    ctx.globalAlpha = 1;
+  }
+
   if (proyecto.stack.length) {
-    ctx.font = `500 46px ${FUENTE}`;
-    ctx.fillText(proyecto.stack.join('  /  '), 110, 880);
+    const stack = proyecto.stack.join('  /  ');
+    ajustarTexto(ctx, stack, 500, 46, 34, 1380);
+    ctx.fillText(stack, 110, 880);
+  }
+
+  if (miniatura?.complete && miniatura.naturalWidth) {
+    const borde = tema.texto === '#102c40' ? 'rgba(16, 44, 64, 0.18)' : 'rgba(247, 250, 252, 0.3)';
+    dibujarMiniatura(ctx, miniatura, borde);
   }
 
   if (tema.fondo === '#0b2233') {
@@ -130,15 +200,25 @@ function montarGaleria(seccion: HTMLElement) {
     return malla;
   });
 
-  // Las portadas generadas se redibujan cuando la tipografía termina de cargar.
-  document.fonts?.load(`800 100px ${FUENTE}`).then(() => {
-    proyectos.forEach((proyecto, i) => {
-      if (proyecto.portada) return;
-      const textura = texturas[i] as THREE.CanvasTexture;
-      textura.image = dibujarPortada(proyecto, i);
-      textura.needsUpdate = true;
-    });
+  // Las tarjetas generadas se redibujan cuando cargan la tipografía y las miniaturas.
+  const miniaturas = proyectos.map((proyecto) => {
+    if (!proyecto.miniatura) return undefined;
+    const imagen = new Image();
+    imagen.decoding = 'async';
+    imagen.src = proyecto.miniatura;
+    return imagen;
   });
+
+  const redibujar = (i: number) => {
+    if (proyectos[i].portada) return;
+    const textura = texturas[i] as THREE.CanvasTexture;
+    textura.image = dibujarPortada(proyectos[i], i, miniaturas[i]);
+    textura.needsUpdate = true;
+    reanudar();
+  };
+
+  document.fonts?.load(`800 100px ${FUENTE}`).then(() => proyectos.forEach((_, i) => redibujar(i)));
+  miniaturas.forEach((imagen, i) => imagen?.addEventListener('load', () => redibujar(i)));
 
   // --- Estado -------------------------------------------------------------
   let fase = 0;
@@ -211,19 +291,61 @@ function montarGaleria(seccion: HTMLElement) {
   };
 
   const alTeclado = (e: KeyboardEvent) => {
-    const actual = Math.round(objetivo);
-    if (e.key === 'ArrowDown') irA(actual + 1);
-    else if (e.key === 'ArrowUp') irA(actual - 1);
+    const indice = Math.round(objetivo);
+    if (e.key === 'ArrowDown') irA(indice + 1);
+    else if (e.key === 'ArrowUp') irA(indice - 1);
     else if (e.key === 'Home') irA(0);
+    else if (e.key === 'Enter' && proyectos[indice]?.url) abrir(indice);
     else return;
     e.preventDefault();
+  };
+
+  // --- Clic: abrir la demo o traer la tarjeta al frente ---------------------
+  const rayo = new THREE.Raycaster();
+  const puntero = new THREE.Vector2();
+  let inicioPulsacion: { x: number; y: number } | null = null;
+
+  /** Índice de la tarjeta bajo el puntero, o -1 si no hay ninguna. */
+  const tarjetaBajo = (x: number, y: number) => {
+    const caja = lienzo.getBoundingClientRect();
+    puntero.set(((x - caja.left) / caja.width) * 2 - 1, -((y - caja.top) / caja.height) * 2 + 1);
+    rayo.setFromCamera(puntero, camara);
+    const [impacto] = rayo.intersectObjects(tarjetas.filter((malla) => malla.visible), false);
+    return impacto ? tarjetas.findIndex((malla) => malla === impacto.object) : -1;
+  };
+
+  const actual = () => Math.round(objetivo);
+
+  const abrir = (indice: number) => {
+    const url = proyectos[indice]?.url;
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const alClic = (e: MouseEvent) => {
+    const inicio = inicioPulsacion;
+    inicioPulsacion = null;
+    if (inicio && Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) > TOLERANCIA_CLIC) return;
+    const indice = tarjetaBajo(e.clientX, e.clientY);
+    if (indice < 0) return;
+    if (indice === actual()) abrir(indice);
+    else irA(indice);
+  };
+
+  /** Mano sobre la tarjeta de frente cuando tiene demo; el resto conserva el cursor de arrastre. */
+  const alPasar = (e: PointerEvent) => {
+    if (arrastre || e.pointerType === 'touch') return;
+    const indice = tarjetaBajo(e.clientX, e.clientY);
+    const enlazable = indice >= 0 && (indice !== actual() || Boolean(proyectos[indice]?.url));
+    escenario.style.cursor = enlazable ? 'pointer' : '';
   };
 
   // Arrastre vertical con ratón o lápiz; el táctil usa el scroll nativo.
   let arrastre: { id: number; y: number } | null = null;
 
   const alPulsar = (e: PointerEvent) => {
+    inicioPulsacion = { x: e.clientX, y: e.clientY };
     if (e.pointerType === 'touch' || e.button !== 0) return;
+    escenario.style.cursor = '';
     arrastre = { id: e.pointerId, y: e.clientY };
     escenario.setPointerCapture(e.pointerId);
     escenario.classList.add('arrastrando');
@@ -293,6 +415,8 @@ function montarGaleria(seccion: HTMLElement) {
   escenario.addEventListener('keydown', alTeclado);
   escenario.addEventListener('pointerdown', alPulsar);
   escenario.addEventListener('pointermove', alMover);
+  escenario.addEventListener('pointermove', alPasar);
+  escenario.addEventListener('click', alClic);
   escenario.addEventListener('pointerup', alSoltar);
   escenario.addEventListener('pointercancel', alSoltar);
   lienzo.addEventListener('webglcontextlost', () => seccion.classList.add('sin-webgl'));

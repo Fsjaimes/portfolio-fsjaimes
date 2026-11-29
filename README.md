@@ -21,7 +21,7 @@ Es un sitio estático de una sola página con animaciones 3D en Three.js, pensad
 - **Hero**: avatar, nombre y stack principal sobre formas con efecto *liquid morph*.
 - **About me**: perfil profesional.
 - **Resume**: fortalezas y herramientas (agentes de código, Jira, Git, GitHub y Docker).
-- **Proyectos**: galería 3D que se recorre con el scroll.
+- **Proyectos**: galería 3D que se recorre con el scroll; las tarjetas con demo la abren al hacer clic.
 - **Formación**: línea de tiempo académica.
 - **Contact me**: correo, LinkedIn y GitHub.
 
@@ -88,13 +88,15 @@ stack: [Laravel, Vue, Inertia]
 agentes: [Claude Code]
 repo: https://github.com/Fsjaimes/repositorio
 url: https://demo.ejemplo.com        # opcional
+frase: Qué es, en pocas palabras    # opcional, máx. 60 caracteres
+miniatura: /miniaturas/proyecto.jpg  # opcional
 portada: /portadas/proyecto.webp     # opcional
 ---
 
 Descripción larga del proyecto.
 ```
 
-Sin `portada`, la galería genera una tarjeta con el título y el stack. Para usar una captura, guarda la imagen en `public/portadas/` (formato horizontal, proporción 16:10) y apunta `portada` a esa ruta. Con `borrador: true` el proyecto no se publica.
+Si el proyecto tiene `url`, un clic en su tarjeta (o Enter, cuando está de frente) abre la demo en una pestaña nueva; un clic en una tarjeta vecina la trae al frente. Sin `portada`, la galería genera una tarjeta con el título, la `frase` (si la hay) y el stack. Con `miniatura`, añade una imagen pequeña de referencia en la esquina superior derecha: guárdala en `public/miniaturas/` en proporción 16:10 (por ejemplo, 640 × 400). Para usar una captura, guarda la imagen en `public/portadas/` (formato horizontal, proporción 16:10) y apunta `portada` a esa ruta. Con `borrador: true` el proyecto no se publica.
 
 Los datos de contacto se editan en `src/data/perfil.ts` y las herramientas en `src/components/Herramientas.astro`.
 

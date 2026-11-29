@@ -10,6 +10,9 @@ const datos = proyectos.map((p) => ({
   resumen: p.data.resumen,
   stack: p.data.stack,
   portada: p.data.portada,
+  frase: p.data.frase,
+  miniatura: p.data.miniatura,
+  url: p.data.url,
 }));
 ---
 
@@ -24,7 +27,7 @@ const datos = proyectos.map((p) => ({
     class="escenario sticky top-0 h-svh overflow-hidden"
     tabindex="0"
     role="group"
-    aria-label="Galería de proyectos. Usa las flechas arriba y abajo para recorrerla."
+    aria-label="Galería de proyectos. Usa las flechas arriba y abajo para recorrerla y Enter para abrir la demo del proyecto de frente, si la tiene."
   >
     <div class="pointer-events-none absolute inset-x-0 top-20 z-10 px-5">
       <div class="mx-auto max-w-6xl" data-revelar>
@@ -37,14 +40,22 @@ const datos = proyectos.map((p) => ({
     <canvas class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
 
     <p class="pista pointer-events-none absolute inset-x-0 bottom-6 z-10 text-center text-sm text-cloud/70">
-      Desliza o arrastra para explorar
+      Desliza o arrastra para explorar. Toca la tarjeta de frente para abrir su demo.
     </p>
 
     <ol class="lista-proyectos mx-auto max-w-6xl space-y-4 px-5 pt-64 pb-24">
       {
         proyectos.map((p) => (
           <li class="border-b border-cloud/20 pb-4">
-            <p class="text-2xl font-bold">{p.data.titulo}</p>
+            <p class="text-2xl font-bold">
+              {p.data.url ? (
+                <a href={p.data.url} target="_blank" rel="noopener noreferrer" class="hover:underline">
+                  {p.data.titulo}
+                </a>
+              ) : (
+                p.data.titulo
+              )}
+            </p>
             <p class="mt-1 text-cloud/75">{p.data.resumen}</p>
           </li>
         ))

@@ -13,6 +13,10 @@ const proyectos = defineCollection({
     agentes: z.array(z.string()).default([]),
     orden: z.number().default(0),
     portada: z.string().optional(),
+    /** Frase muy corta que aparece en la tarjeta de la galería, bajo el título. */
+    frase: z.string().max(60).optional(),
+    /** Imagen pequeña de referencia en una esquina de la tarjeta (16:10). */
+    miniatura: z.string().optional(),
     url: z.string().url().optional(),
     repo: z.string().url().optional(),
     destacado: z.boolean().default(false),
